@@ -362,6 +362,12 @@
   min-width: 0;
 }
 
+[data-titlebar-tab] [data-slot="tab-title-text"] {
+  display: block;
+  width: max-content;
+  white-space: nowrap;
+}
+
 [data-titlebar-tab][data-editing="true"] [data-slot="tab-title"] {
   min-width: 0;
   max-width: 100%;

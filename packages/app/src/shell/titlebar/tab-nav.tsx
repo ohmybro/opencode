@@ -18,6 +18,7 @@ import { createSessionExporter } from "@/session/commands/export-session"
 import { SessionCopyMenu } from "@/session/session-copy-menu"
 import { SessionReadMenuItem } from "@/session/session-read-menu-item"
 import { sessionTabTitle } from "./tab-title"
+import { createTabTitleScroll } from "./tab-title-scroll"
 import { TabPreviewPopover } from "./tab-popover"
 import {
   INITIAL_TAB_RENAME_STATE,
@@ -207,8 +208,10 @@ export function TabNavItem(
   const [renameState, setRenameState] = createSignal(INITIAL_TAB_RENAME_STATE)
   const editing = () => isTabRenaming(renameState())
   const [titleOverflowing, setTitleOverflowing] = createSignal(false)
+  const [titleScrollContext, setTitleScrollContext] = createStore({ pointerInside: false, focusWithin: false })
   let tabRoot!: HTMLDivElement
   let titleEl!: HTMLSpanElement
+  let titleTextEl!: HTMLSpanElement
   let measureFrame: number | undefined
   let armFrame: number | undefined
   const saves = new Map<number, { controller: AbortController; timer: ReturnType<typeof setTimeout> }>()
@@ -335,12 +338,21 @@ export function TabNavItem(
   const measureTitleOverflow = () => {
     if (!titleEl || editing()) {
       setTitleOverflowing(false)
+      tabTitleScroll.relayout()
 
       return
     }
 
     setTitleOverflowing(titleEl.scrollWidth > titleEl.clientWidth)
+    tabTitleScroll.relayout()
   }
+
+  const tabTitleScroll = createTabTitleScroll({
+    title: () => titleEl,
+    text: () => titleTextEl,
+    overflow: () => titleOverflowing(),
+    paused: () => titleScrollContext.pointerInside || titleScrollContext.focusWithin || editing() || !!props.dragging,
+  })
 
   const scheduleTitleOverflow = () => {
     if (measureFrame !== undefined) return
@@ -360,6 +372,7 @@ export function TabNavItem(
 
   // The overflow fade changes title padding; observe the stable tab box, not that feedback.
   createResizeObserver(() => tabRoot, scheduleTitleOverflow)
+  createResizeObserver(() => titleTextEl, scheduleTitleOverflow)
   onCleanup(() => {
     if (measureFrame !== undefined) cancelAnimationFrame(measureFrame)
   })
@@ -400,7 +413,7 @@ export function TabNavItem(
 
   function runRenameEffect(effect: TabRenameEffect) {
     if (effect.type === "editor.arm") {
-      titleEl.textContent = effect.text
+      titleTextEl.textContent = effect.text
 
       if (effect.source === "pointer") {
         focusTitle(true)
@@ -527,7 +540,7 @@ export function TabNavItem(
     const value = title()
 
     if (value === undefined) return
-    titleEl.textContent = value
+    titleTextEl.textContent = value
   })
 
   createEffect(() => {
@@ -569,8 +582,19 @@ export function TabNavItem(
       data-status={status()}
       data-dragging={props.dragging}
       data-state={props.active || props.pressed ? "pressed" : undefined}
-      onPointerEnter={() => hover(true)}
-      onPointerLeave={() => hover(false)}
+      onPointerEnter={() => {
+        setTitleScrollContext("pointerInside", true)
+        hover(true)
+      }}
+      onPointerLeave={() => {
+        setTitleScrollContext("pointerInside", false)
+        hover(false)
+      }}
+      onFocusIn={() => setTitleScrollContext("focusWithin", true)}
+      onFocusOut={(event) => {
+        if (event.relatedTarget instanceof Node && tabRoot.contains(event.relatedTarget)) return
+        setTitleScrollContext("focusWithin", false)
+      }}
       onContextMenu={(event) => {
         if (editing()) return
         event.preventDefault()
@@ -651,11 +675,9 @@ export function TabNavItem(
         <span
           ref={(el) => {
             titleEl = el
-            titleEl.textContent = title() ?? ""
           }}
           data-slot="tab-title"
           data-titlebar-tab-title
-          dir="auto"
           class="min-w-0 flex-1 outline-none leading-4"
           classList={{
             "overflow-hidden text-clip whitespace-nowrap": !editing(),
@@ -691,7 +713,16 @@ export function TabNavItem(
             if (!editing()) return
             event.preventDefault()
           }}
-        />
+        >
+          <span
+            ref={(el) => {
+              titleTextEl = el
+              titleTextEl.textContent = title() ?? ""
+            }}
+            data-slot="tab-title-text"
+            dir="auto"
+          />
+        </span>
       </a>
       <Show when={props.label}>
         {(label) => (
