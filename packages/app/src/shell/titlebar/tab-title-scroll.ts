@@ -3,7 +3,6 @@ import { createStore } from "solid-js/store"
 import { observeReducedMotion, prefersReducedMotion } from "@opencode/ui/motion"
 import {
   INITIAL_TAB_TITLE_SCROLL_STATE,
-  TAB_TITLE_SCROLL_DELAY_MS,
   TAB_TITLE_SCROLL_SPEED,
   transitionTabTitleScroll,
   type TabTitleScrollEffect,
@@ -56,7 +55,7 @@ export function createTabTitleScroll(options: {
       delay = setTimeout(() => {
         delay = undefined
         dispatch({ type: "delay.elapsed" })
-      }, TAB_TITLE_SCROLL_DELAY_MS)
+      }, effect.duration)
 
       return
     }
@@ -85,7 +84,10 @@ export function createTabTitleScroll(options: {
 
     // Transform the text instead of driving scrollLeft per frame, so the browser can animate it on the compositor.
     const direction = getComputedStyle(title).direction === "rtl" ? 1 : -1
-    animation = text.animate([{ transform: "translateX(0)" }, { transform: `translateX(${distance * direction}px)` }], {
+    const end = distance * direction
+    const from = effect.direction === "backward" ? end : 0
+    const to = effect.direction === "backward" ? 0 : end
+    animation = text.animate([{ transform: `translateX(${from}px)` }, { transform: `translateX(${to}px)` }], {
       duration: (distance / TAB_TITLE_SCROLL_SPEED) * 1_000,
       easing: "linear",
       fill: "forwards",

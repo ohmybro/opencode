@@ -780,7 +780,7 @@ test("mobile drawer keeps long inactive titles clear of always-visible controls"
     .toBeLessThanOrEqual(0)
 })
 
-test("mobile drawer automatically scrolls its overflowing title", async ({ page }) => {
+test("mobile drawer loops its overflowing title in both directions", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
 
   const long = {
@@ -813,6 +813,37 @@ test("mobile drawer automatically scrolls its overflowing title", async ({ page 
       }),
     )
     .toBeGreaterThan(0)
+
+  const text = tab.locator('[data-slot="tab-title-text"]')
+
+  const positions = () =>
+    text.evaluate((element) => {
+      const animation = element.getAnimations().find((item) => item.playState === "running")
+
+      return animation?.effect?.getKeyframes().map((frame) => new DOMMatrixReadOnly(frame.transform ?? "").m41)
+    })
+
+  const finish = () =>
+    text.evaluate(async (element) => {
+      const animation = element.getAnimations().find((item) => item.playState === "running")
+
+      if (!animation) throw new Error("Title animation is not running")
+
+      animation.finish()
+      await animation.finished
+    })
+
+  await finish()
+  await expect.poll(async () => (await positions())?.length ?? 0).toBe(2)
+  const reverse = await positions()
+  expect(reverse?.[0]).toBeLessThan(0)
+  expect(reverse?.[1]).toBe(0)
+
+  await finish()
+  await expect.poll(async () => (await positions())?.length ?? 0).toBe(2)
+  const forward = await positions()
+  expect(forward?.[0]).toBe(0)
+  expect(forward?.[1]).toBeLessThan(0)
 })
 
 test("overflowing horizontal tabs keep their settings, drag and close controls available", async ({ page }) => {
