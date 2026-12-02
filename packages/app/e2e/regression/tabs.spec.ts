@@ -745,6 +745,41 @@ for (const row of [
   })
 }
 
+test("mobile drawer keeps long inactive titles clear of always-visible controls", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+
+  const long = {
+    id: "ses_tab_long_inactive",
+    title: "Example Game: sample jump movement and camera transitions with a very long session title",
+  }
+
+  await mockWorkspace(page, {
+    name: "Tabs",
+    sessions: [a, long],
+    seed: { settings: { appearance: { tabLayout: "vertical" } }, tabs: [a.id, long.id] },
+  })
+  await page.goto(sessionHref(a.id))
+  await page.locator('[data-slot="titlebar-v2"]').getByRole("button", { name: "Tabs", exact: true }).click()
+
+  const tab = page
+    .locator('[data-slot="mobile-tabs-drawer"]')
+    .locator(`[data-titlebar-tab-slot]:has(a[href="${sessionHref(long.id)}"]) [data-titlebar-tab]`)
+
+  await expect(tab).toHaveAttribute("data-title-overflow", "true")
+  const settings = tab.getByRole("button", { name: "Tab settings", exact: true })
+  await expect(settings).toBeVisible()
+  await expect
+    .poll(() =>
+      tab.evaluate((element) => {
+        const title = element.querySelector('[data-slot="tab-title"]')!.getBoundingClientRect()
+        const trigger = element.querySelector('[data-slot="tab-settings"]')!.getBoundingClientRect()
+
+        return title.right - trigger.left
+      }),
+    )
+    .toBeLessThanOrEqual(0)
+})
+
 test("overflowing horizontal tabs keep their settings, drag and close controls available", async ({ page }) => {
   await mockWorkspace(page, {
     name: "CompactTabs",

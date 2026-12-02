@@ -358,11 +358,6 @@
   --tab-title-fade-offset: calc(24px + var(--tab-link-inset, 0px));
 }
 
-[data-titlebar-tab][data-title-overflow="true"]:not(:hover):not([data-active="true"]):not([data-editing="true"])
-  [data-slot="tab-link"] {
-  padding-inline-end: var(--tab-link-inset, 0px);
-}
-
 [data-titlebar-tab] [data-slot="tab-title"] {
   min-width: 0;
 }
