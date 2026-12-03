@@ -208,7 +208,7 @@ export function TabNavItem(
   const [renameState, setRenameState] = createSignal(INITIAL_TAB_RENAME_STATE)
   const editing = () => isTabRenaming(renameState())
   const [titleOverflowing, setTitleOverflowing] = createSignal(false)
-  const [titleScrollContext, setTitleScrollContext] = createStore({ pointerInside: false, focusWithin: false })
+  const [titleScrollContext, setTitleScrollContext] = createStore({ pointerInside: false, focusVisible: false })
   let tabRoot!: HTMLDivElement
   let titleEl!: HTMLSpanElement
   let titleTextEl!: HTMLSpanElement
@@ -351,7 +351,7 @@ export function TabNavItem(
     title: () => titleEl,
     text: () => titleTextEl,
     overflow: () => titleOverflowing(),
-    paused: () => titleScrollContext.pointerInside || titleScrollContext.focusWithin || editing() || !!props.dragging,
+    paused: () => titleScrollContext.pointerInside || titleScrollContext.focusVisible || editing() || !!props.dragging,
   })
 
   const scheduleTitleOverflow = () => {
@@ -590,11 +590,14 @@ export function TabNavItem(
         setTitleScrollContext("pointerInside", false)
         hover(false)
       }}
-      onFocusIn={() => setTitleScrollContext("focusWithin", true)}
-      onFocusOut={(event) => {
-        if (event.relatedTarget instanceof Node && tabRoot.contains(event.relatedTarget)) return
-        setTitleScrollContext("focusWithin", false)
-      }}
+      // The dialog's automatic focus is not keyboard intent; only focus-visible pauses the title.
+      onFocusIn={(event) =>
+        setTitleScrollContext(
+          "focusVisible",
+          event.target instanceof HTMLElement && event.target.matches(":focus-visible"),
+        )
+      }
+      onFocusOut={() => setTitleScrollContext("focusVisible", false)}
       onContextMenu={(event) => {
         if (editing()) return
         event.preventDefault()

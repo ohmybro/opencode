@@ -780,71 +780,79 @@ test("mobile drawer keeps long inactive titles clear of always-visible controls"
     .toBeLessThanOrEqual(0)
 })
 
-test("mobile drawer loops its overflowing title in both directions", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 })
+for (const active of [false, true]) {
+  test(`mobile drawer loops its overflowing title in both directions (${active ? "active" : "inactive"})`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
 
-  const long = {
-    id: "ses_tab_autoscroll",
-    title: "Example Game: sample jump movement and camera transitions with a very long session title",
-  }
+    const long = {
+      id: "ses_tab_autoscroll",
+      title: "Example Game: sample jump movement and camera transitions with a very long session title",
+    }
 
-  await mockWorkspace(page, {
-    name: "Tabs",
-    sessions: [a, long],
-    seed: { settings: { appearance: { tabLayout: "vertical" } }, tabs: [a.id, long.id] },
+    const current = active ? long : a
+
+    const sessions = active ? [long, a] : [a, long]
+
+    await mockWorkspace(page, {
+      name: "Tabs",
+      sessions,
+      seed: { settings: { appearance: { tabLayout: "vertical" } }, tabs: sessions.map((item) => item.id) },
+    })
+
+    await page.goto(sessionHref(current.id))
+    await page.locator('[data-slot="titlebar-v2"]').getByRole("button", { name: "Tabs", exact: true }).click()
+
+    const tab = page
+      .locator('[data-slot="mobile-tabs-drawer"]')
+      .locator(`[data-titlebar-tab-slot]:has(a[href="${sessionHref(long.id)}"]) [data-titlebar-tab]`)
+
+    const title = tab.locator('[data-slot="tab-title"]')
+    await expect(tab).toHaveAttribute("data-active", String(active))
+    await expect(tab).toHaveAttribute("data-title-overflow", "true")
+    await expect(title).toBeVisible()
+    await expect
+      .poll(() =>
+        title.evaluate((element) => {
+          const range = document.createRange()
+          range.selectNodeContents(element)
+
+          return element.getBoundingClientRect().left - range.getBoundingClientRect().left
+        }),
+      )
+      .toBeGreaterThan(0)
+
+    const text = tab.locator('[data-slot="tab-title-text"]')
+
+    const positions = () =>
+      text.evaluate((element) => {
+        const animation = element.getAnimations().find((item) => item.playState === "running")
+
+        return animation?.effect?.getKeyframes().map((frame) => new DOMMatrixReadOnly(frame.transform ?? "").m41)
+      })
+
+    const finish = () =>
+      text.evaluate(async (element) => {
+        const animation = element.getAnimations().find((item) => item.playState === "running")
+
+        if (!animation) throw new Error("Title animation is not running")
+
+        animation.finish()
+        await animation.finished
+      })
+
+    await finish()
+    await expect.poll(async () => (await positions())?.length ?? 0).toBe(2)
+    const reverse = await positions()
+    expect(reverse?.[0]).toBeLessThan(0)
+    expect(reverse?.[1]).toBe(0)
+
+    await finish()
+    await expect.poll(async () => (await positions())?.length ?? 0).toBe(2)
+    const forward = await positions()
+    expect(forward?.[0]).toBe(0)
+    expect(forward?.[1]).toBeLessThan(0)
   })
-  await page.goto(sessionHref(b.id))
-  await page.locator('[data-slot="titlebar-v2"]').getByRole("button", { name: "Tabs", exact: true }).click()
-
-  const tab = page
-    .locator('[data-slot="mobile-tabs-drawer"]')
-    .locator(`[data-titlebar-tab-slot]:has(a[href="${sessionHref(long.id)}"]) [data-titlebar-tab]`)
-
-  const title = tab.locator('[data-slot="tab-title"]')
-  await expect(tab).toHaveAttribute("data-title-overflow", "true")
-  await expect(title).toBeVisible()
-  await expect
-    .poll(() =>
-      title.evaluate((element) => {
-        const range = document.createRange()
-        range.selectNodeContents(element)
-
-        return element.getBoundingClientRect().left - range.getBoundingClientRect().left
-      }),
-    )
-    .toBeGreaterThan(0)
-
-  const text = tab.locator('[data-slot="tab-title-text"]')
-
-  const positions = () =>
-    text.evaluate((element) => {
-      const animation = element.getAnimations().find((item) => item.playState === "running")
-
-      return animation?.effect?.getKeyframes().map((frame) => new DOMMatrixReadOnly(frame.transform ?? "").m41)
-    })
-
-  const finish = () =>
-    text.evaluate(async (element) => {
-      const animation = element.getAnimations().find((item) => item.playState === "running")
-
-      if (!animation) throw new Error("Title animation is not running")
-
-      animation.finish()
-      await animation.finished
-    })
-
-  await finish()
-  await expect.poll(async () => (await positions())?.length ?? 0).toBe(2)
-  const reverse = await positions()
-  expect(reverse?.[0]).toBeLessThan(0)
-  expect(reverse?.[1]).toBe(0)
-
-  await finish()
-  await expect.poll(async () => (await positions())?.length ?? 0).toBe(2)
-  const forward = await positions()
-  expect(forward?.[0]).toBe(0)
-  expect(forward?.[1]).toBeLessThan(0)
-})
+}
 
 test("overflowing horizontal tabs keep their settings, drag and close controls available", async ({ page }) => {
   await mockWorkspace(page, {
